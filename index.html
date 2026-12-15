@@ -3225,7 +3225,7 @@ body.lim #addBtn,body.lim #invBtn,body.lim #recapBtn,body.lim #ordBtn,body.lim #
 
 <dialog id="dGh">
   <h3>Partage entre postes avec GitHub</h3>
-  <div id="ghLockBox" hidden><p class="note" style="margin-top:0">Ce poste est en <b>profil limité</b> : consultation du stock et entrées / sorties par scan uniquement. Pour modifier la configuration ou accéder à toutes les fonctions, saisissez le code administrateur.</p><label>Code administrateur<input id="ghUnPin" type="password" autocomplete="off"></label><p class="note" id="ghUnMsg" role="status"></p><div class="foot"><button type="button" data-close>Fermer</button><button type="button" class="primary" id="ghUnOk">Déverrouiller</button></div></div>
+  <div id="ghLockBox" hidden><p class="note" style="margin-top:0">Ce poste est en <b>profil limité</b> : consultation du stock et entrées / sorties par scan uniquement. Pour modifier la configuration ou accéder à toutes les fonctions, saisissez le mot de passe administrateur.</p><label>Mot de passe administrateur<input id="ghUnPin" type="password" autocomplete="off"></label><p class="note" id="ghUnMsg" role="status"></p><div class="foot"><button type="button" data-close>Fermer</button><button type="button" class="primary" id="ghUnOk">Déverrouiller</button></div></div>
 <div id="ghCfgBox">
   <p class="note" style="margin-top:0">Le stock est enregistré dans un fichier d’un dépôt GitHub <b>privé</b> et se synchronise automatiquement (environ toutes les 10 secondes) entre tous les postes configurés pareil.</p>
   <ol class="note" style="margin:0 0 10px;padding-left:18px">
@@ -3242,8 +3242,8 @@ body.lim #addBtn,body.lim #invBtn,body.lim #recapBtn,body.lim #ordBtn,body.lim #
     <label>Fichier de données<input id="ghPath" value="stock-data.json" autocomplete="off" autocapitalize="off"></label>
   </div>
   <div class="row">
-    <label>Profil de ce poste<select id="ghRole"><option value="full">Complet : toutes les fonctions</option><option value="lim">Limité : voir le stock + entrées / sorties par scan</option></select></label>
-    <label id="ghPinWrap" hidden>Code administrateur (4 caractères minimum)<input id="ghPin" type="password" autocomplete="off"></label>
+    <label>Profil de ce poste<select id="ghRole"><option value="lim">Limité : voir le stock + entrées / sorties par scan</option><option value="full">Administrateur : toutes les fonctions (mot de passe)</option></select></label>
+    <label id="ghPinWrap" hidden>Mot de passe administrateur<input id="ghPin" type="password" autocomplete="off"></label>
   </div>
   <p class="note" id="ghMsg" role="status"></p>
   <p class="note">Le jeton reste enregistré sur cet appareil uniquement. Si le fichier n’existe pas encore, il est créé ; les articles déjà saisis sur ce poste sont envoyés automatiquement si le fichier est vide.</p>
@@ -3257,15 +3257,20 @@ body.lim #addBtn,body.lim #invBtn,body.lim #recapBtn,body.lim #ordBtn,body.lim #
   var H=function(s){var x=5381,i;for(i=0;i<s.length;i++)x=((x<<5)+x+s.charCodeAt(i))|0;return x+"."+s.length;};
   var locked=window.__LOCKED;
   b.textContent=locked?"Profil limité : déverrouiller (administrateur)":c?"Partage GitHub : actif ("+c.repo+")"+(c.role==="lim"?" — profil limité déverrouillé":""):"Partager entre plusieurs postes (GitHub)";
-  var rs=function(){$("ghPinWrap").hidden=$("ghRole").value!=="lim";}; $("ghRole").addEventListener("change",rs);
+  var isAdm=!!c&&c.role!=="lim";
+  var SHA="49dc3607275437ef40b27dd8d7c35d2cc9e713c8384264e7c74a24cb15d86852";
+  var sha=function(t){return crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)).then(function(d){return Array.prototype.map.call(new Uint8Array(d),function(x){return ("0"+x.toString(16)).slice(-2);}).join("");});};
+  var rs=function(){$("ghPinWrap").hidden=!($("ghRole").value==="full"&&!isAdm);}; $("ghRole").addEventListener("change",rs);
   var st=$("syncState"); st.parentNode.insertBefore(b,st.nextSibling);
   b.addEventListener("click",function(){
     $("ghLockBox").hidden=!locked; $("ghCfgBox").hidden=!!locked; $("ghUnPin").value=""; $("ghUnMsg").textContent="";
-    var x=c||{}; $("ghRole").value=x.role==="lim"?"lim":"full"; $("ghPin").value=""; rs(); $("ghRepo").value=x.repo||""; $("ghTok").value=x.token||""; $("ghBr").value=x.branch||"main"; $("ghPath").value=x.path||"stock-data.json"; $("ghMsg").textContent=""; $("dGh").showModal();
+    var x=c||{}; $("ghRole").value=(c&&c.role!=="lim")?"full":(c?"lim":"lim"); $("ghPin").value=""; rs(); $("ghRepo").value=x.repo||""; $("ghTok").value=x.token||""; $("ghBr").value=x.branch||"main"; $("ghPath").value=x.path||"stock-data.json"; $("ghMsg").textContent=""; $("dGh").showModal();
   });
   $("ghUnOk").addEventListener("click",function(){
-    if(c&&H($("ghUnPin").value)===c.pin){try{sessionStorage.setItem("gh-unlock","1");}catch(e){} location.reload();}
-    else $("ghUnMsg").textContent="Code incorrect.";
+    sha($("ghUnPin").value).then(function(h){
+      if(h===SHA){try{sessionStorage.setItem("gh-unlock","1");}catch(e){} location.reload();}
+      else $("ghUnMsg").textContent="Mot de passe incorrect.";
+    }).catch(function(){$("ghUnMsg").textContent="Vérification impossible sur ce navigateur.";});
   });
   $("ghOff").addEventListener("click",function(){try{localStorage.removeItem(K);}catch(e){} location.reload();});
   $("ghOk").addEventListener("click",function(){
@@ -3273,18 +3278,21 @@ body.lim #addBtn,body.lim #invBtn,body.lim #recapBtn,body.lim #ordBtn,body.lim #
     var br=$("ghBr").value.trim()||"main", path=$("ghPath").value.trim()||"stock-data.json", m=$("ghMsg");
     if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!tok){m.textContent="Saisissez le dépôt sous la forme propriétaire/nom et le jeton."; return;}
     var role=$("ghRole").value, pin=$("ghPin").value;
-    if(role==="lim"&&!(pin.length>=4||(c&&c.pin&&!pin))){m.textContent="Choisissez un code administrateur d’au moins 4 caractères."; return;}
+    var needPw=(role==="full"&&!isAdm);
     m.textContent="Vérification…";
+    var chk=needPw?sha(pin).then(function(h){return h===SHA;}):Promise.resolve(true);
+    chk.then(function(okPw){ if(!okPw){m.textContent="Mot de passe administrateur incorrect."; return;}
     fetch("https://api.github.com/repos/"+repo,{headers:{"Authorization":"Bearer "+tok,"Accept":"application/vnd.github+json"}}).then(function(r){
       if(r.status===401){m.textContent="Jeton refusé (401). Vérifiez-le."; return;}
       if(r.status===404){m.textContent="Dépôt introuvable (404) : vérifiez le nom et que le jeton a accès à ce dépôt."; return;}
       if(!r.ok){m.textContent="Erreur GitHub ("+r.status+")."; return;}
       return r.json().then(function(j){
         if(j.permissions&&!j.permissions.push){m.textContent="Ce jeton n’a pas le droit d’écrire dans le dépôt : ajoutez « Contents : Read and write »."; return;}
-        try{var nc={repo:repo,token:tok,branch:br,path:path}; if(role==="lim"){nc.role="lim"; nc.pin=pin?H(pin):c.pin; try{sessionStorage.removeItem("gh-unlock");}catch(e){}} localStorage.setItem(K,JSON.stringify(nc));}catch(e){m.textContent="Impossible d’enregistrer sur cet appareil."; return;}
+        try{var nc={repo:repo,token:tok,branch:br,path:path}; if(role==="lim"){nc.role="lim"; try{sessionStorage.removeItem("gh-unlock");}catch(e){}} localStorage.setItem(K,JSON.stringify(nc));}catch(e){m.textContent="Impossible d’enregistrer sur cet appareil."; return;}
         m.textContent="Activé. Rechargement…"; setTimeout(function(){location.reload();},400);
       });
     }).catch(function(){m.textContent="Connexion à GitHub impossible (réseau ?).";});
+    });
   });
 })();
 </script>
